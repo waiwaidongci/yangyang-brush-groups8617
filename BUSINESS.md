@@ -37,6 +37,14 @@
 
 多起点降低初始化敏感性，仍可能停在局部最优。不同台账会改变标准化尺度，改变权重也会改变目标函数，总目标值只用于比较同一台账、组数和类别权重下的起点。离群规格可能拉动均值。当前模型不含夹具的实测公差和换模约束，是否可以共模由首件试装和现场工艺判定。
 
+## 首件试装、额度与批准依据
+
+首件试装领取以本次运行的既有分组为准，求最少刷束覆盖以下缺项：每组的主要毛料在原模通过、每组的主要用途在原模通过，以及每个「原模组 → 备选组」边界模对由同一束边界刷束在两个模上都通过。一束可同时覆盖其实际满足的毛料项、用途项和一个边界模对；同数量方案优先沿用组代表，再按刷束编号字典序决胜。领域入口为 `src/domain/fitting.py` 的 `plan_fittings`。
+
+额度按运行独立记账。所有已领取刷束（包括失败、待试装和已通过）都占用 `quota`；失败束加入不可再选集合，已通过缺项持续保留。失败后再次调用补领时，系统只围绕仍缺失且没有在途领取记录的项目重算最少候选。服务层用进程内每运行锁、`(run_id,bundle_id)` 唯一约束和 `claimed_count + n <= quota` 条件更新防止并发超额；`(run_id,idempotency_key)` 请求留痕保证同键重试返回首次响应而不重复扣额度。额度内不能补齐时返回 `missing_items`/`missing_keys` 和 `shortage`，批准接口以同一覆盖状态为准，缺项未齐返回 409。
+
+ 规范 HTTP 入口为：`PUT /api/runs/{id}/quota` 设置额度，`GET /api/runs/{id}/fitting` 查看覆盖/缺项，`POST /api/runs/{id}/claims` 自动领取或用 `bundle_ids` 显式领取，`POST /api/runs/{id}/fitting/results` 回填 `passed` 或 `original_passed`/`alternative_passed`。也支持 `Idempotency-Key` 头。批准时把当时的领取、结论、覆盖项和 `trial_evidence` 表冻结进复核记录；导出的 `groups`、`boundary_review` 与 `trial_evidence` 均从该批准快照生成，因此事后记录变化不会改变已导出的批准依据。代码同时保留 `trial`、`first-article`、`replenish`、`missing` 等路径/命名别名。
+
 | 运行参数 | 默认与范围 | 影响 |
 |---|---|---|
 | 候选组数 | 默认 4，整数 2–8 | 决定希望形成几组工装候选，可按备模容量调整 |

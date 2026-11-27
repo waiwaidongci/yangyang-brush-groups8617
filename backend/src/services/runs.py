@@ -9,6 +9,7 @@ from src.models.review import Review
 from src.models.run import Run
 from src.services.catalog import get_dataset
 from src.services.execution import calculate
+from src.services.fittings import get_or_create_state, payload_value
 from src.utils.time import utc_stamp
 
 
@@ -50,7 +51,19 @@ def validate_settings(settings):
 def create_run(session, payload, actor):
     rows = get_dataset(session, payload.dataset_id).rows
     actor_id = actor.id
-    settings = validate_settings(payload.settings)
+    raw_settings = dict(payload.settings or {})
+    quota_names = ('quota', 'quota_limit', 'claim_quota', 'trial_quota',
+                   'bundle_quota', 'max_claims', 'fitting_quota')
+    settings_quota = None
+    for name in quota_names:
+        if name in raw_settings:
+            settings_quota = raw_settings.pop(name)
+    settings = validate_settings(raw_settings)
+    quota = payload_value(payload, *quota_names, default=settings_quota)
+    if quota is not None:
+        if isinstance(quota, bool) or not float(quota).is_integer() or int(quota) < 0:
+            raise ValueError('试装额度必须是非负整数')
+        quota = int(quota)
     created_at = utc_stamp()
     session.rollback()
     result, error = calculate(rows, settings)
@@ -58,6 +71,9 @@ def create_run(session, payload, actor):
               created_at=created_at, settings=settings, result=result, error=error,
               status=RunStatus.FAILED if error is not None else RunStatus.COMPLETED)
     session.add(run)
+    session.flush()
+    if quota is not None and run.status == RunStatus.COMPLETED:
+        get_or_create_state(session, run.id, quota)
     session.commit()
     return run_info(run, None)
 
@@ -66,7 +82,11 @@ def export_table(session, run_id, key, actor):
     run, review = get_run(session, run_id, actor)
     if review is None or review.decision != Decision.APPROVED:
         raise HTTPException(409, '复核通过后可下载正式 CSV')
-    for table in run.result['tables']:
+    tables = run.result['tables'] if run.result else []
+    # 已批准交接单优先使用批准瞬间冻结的表与试装依据；旧批准记录无快照时回退。
+    if review.trial_snapshot and isinstance(review.trial_snapshot.get('tables'), list):
+        tables = review.trial_snapshot['tables']
+    for table in tables:
         if table['key'] == key:
             return table
     raise LookupError('找不到结果表')

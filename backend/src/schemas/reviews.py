@@ -12,3 +12,5 @@ class ReviewCreate(BaseModel):
 class ReviewInfo(ReviewCreate):
     run_id: int
     created_at: str
+    trial_snapshot: dict | None = None
+    has_trial_basis: bool = False

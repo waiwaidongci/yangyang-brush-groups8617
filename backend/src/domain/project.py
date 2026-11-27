@@ -18,7 +18,8 @@ SPEC = {
     'fields': FIELDS.copy(),
     'settings': [dict(zip(('key', 'label', 'default', 'min', 'max', 'step'), setting))
                  for setting in SETTINGS],
-    'modules': {'datasets': '植毛台账', 'runs': '换模分组运行', 'results': '换模交接单', 'reviews': '换模复核'},
+    'modules': {'datasets': '植毛台账', 'runs': '换模分组运行', 'results': '换模交接单',
+                'reviews': '换模复核', 'fittings': '首件试装领取与额度'},
     'limitation': '分组以当前台账的尺寸与类目为依据。共模要通过首件试装，组号仅在本次运行内使用。',
     'dataset_name': DATASET_NAME,
     'recommendation': '先按边界与类别核对清单复测或核对工单，再用每组代表刷束做首件试装。',
